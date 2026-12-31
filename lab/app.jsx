@@ -1,0 +1,154 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { OnChainArtworkViewer } from '../src/viewer';
+import { readPlaylist } from '../src/playlist';
+import { resolveArtworkUrl } from '../src/source';
+import { samples } from './demo.mjs';
+
+function Lab() {
+  const [tracks, setTracks] = useState(samples.items.slice(0, 2)),
+    [position, show] = useState(0);
+  const [epoch, reset] = useState(0),
+    [status, signal] = useState('loading'),
+    [error, problem] = useState('');
+  const [opening, open] = useState(false),
+    stage = useRef(null);
+  const work = tracks[position];
+  function move(index) {
+    signal('loading');
+    reset((n) => n + 1);
+    show(index);
+  }
+  function load(data) {
+    const list = readPlaylist(data);
+    setTracks(list);
+    move(0);
+    open(false);
+    problem('');
+  }
+  useEffect(() => {
+    window.loadPlaylist = load;
+    window.resolveArtworkUrl = resolveArtworkUrl;
+    return () => {
+      delete window.loadPlaylist;
+      delete window.resolveArtworkUrl;
+    };
+  });
+  const step = (n) => move((position + n + tracks.length) % tracks.length);
+  useEffect(() => {
+    const shortcut = (e) => {
+      if (e.target.closest('input,select,button,textarea') || opening) return;
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === 'ArrowLeft') step(-1);
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  });
+  return (
+    <>
+      <header>
+        <span className="brand">
+          <b aria-hidden>◩</b> Artwork Viewer
+        </span>
+        <span className="version">PLAYBACK LAB &nbsp; / &nbsp; 01</span>
+        <button
+          className="accent"
+          onClick={() => {
+            open(!opening);
+            problem('');
+          }}
+        >
+          {opening ? 'Close' : 'Open artwork +'}
+        </button>
+      </header>
+      {opening && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            try {
+              load(Object.fromEntries(new FormData(e.target)));
+            } catch (err) {
+              problem(err.message);
+            }
+          }}
+        >
+          <label>
+            Direct source
+            <input autoFocus name="source" placeholder="https://… or ipfs://…" required />
+          </label>
+          <label>
+            Medium
+            <select name="type">
+              <option value="generative">Web artwork</option>
+              <option value="image">Image</option>
+              <option value="video">Video</option>
+            </select>
+          </label>
+          <button type="submit">Load</button>
+          <label>
+            Or open a local playlist
+            <input
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                try {
+                  load(JSON.parse(await e.target.files[0].text()));
+                } catch {
+                  problem('Invalid file. Check each source and medium.');
+                }
+              }}
+            />
+          </label>
+          {error && <span role="alert">{error}</span>}
+        </form>
+      )}
+      <section className="stage" ref={stage} data-index={position} data-epoch={epoch} data-status={status}>
+        <OnChainArtworkViewer
+          key={epoch}
+          media={{ uri: work.source, type: work.type }}
+          identity={{ ...work.identity, title: work.title }}
+          showControls={work.type === 'video'}
+          stallTimeoutMs={25000}
+          onEvidence={signal}
+          onTerminalError={() => signal('failed')}
+        />
+      </section>
+      <footer>
+        <div className="track">
+          <small>
+            {String(position + 1).padStart(2, '0')} / {String(tracks.length).padStart(2, '0')} &nbsp; · &nbsp;{' '}
+            {work.type === 'generative' ? 'WEB' : work.type}
+          </small>
+          <h1>{work.title}</h1>
+        </div>
+        <nav>
+          <button aria-label="Previous" onClick={() => step(-1)}>
+            ←
+          </button>
+          <button onClick={() => move(position)}>Restart</button>
+          <button aria-label="Next" onClick={() => step(1)}>
+            →
+          </button>
+        </nav>
+        <div className="info">
+          <output aria-live="polite">{status.replaceAll('-', ' ')}</output>
+          {!opening && error && <span role="alert">{error}</span>}
+          <button
+            aria-label="Fullscreen"
+            onClick={async () => {
+              try {
+                await stage.current.requestFullscreen();
+                problem('');
+              } catch {
+                problem('Fullscreen unavailable');
+              }
+            }}
+          >
+            ⛶
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+createRoot(document.getElementById('root')).render(<Lab />);

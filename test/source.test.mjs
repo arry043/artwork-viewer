@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveArtworkUrl, artBlocksUrl, sourceCandidates } from '../dist/source.js';
+import { resolveContentKind } from '../dist/content-kind.js';
+import { readPlaylist } from '../dist/playlist.js';
+import { OnChainArtworkViewer } from '../dist/viewer.js';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const seed = '/nested/index.html?fxhash=ab+cd%2F&x=3&x=4#seed';
+const hash = 'f'.repeat(64),
+  cid = 'Qm' + 'a'.repeat(44);
+test('resolve native and legacy transport without changing an edition', () => {
+  for (const root of ['onchfs://', 'https://onchfs.fxhash2.xyz/'])
+    assert.equal(resolveArtworkUrl(root + hash + seed), 'https://onchain.versecontent.com/' + hash + seed);
+  assert.equal(resolveArtworkUrl('ar://abc' + seed), 'https://arweave.net/abc' + seed);
+  assert.equal(
+    artBlocksUrl(1, '0x' + '0'.repeat(40), '90071992547409931234')
+      .split('/')
+      .pop(),
+    '90071992547409931234',
+  );
+  assert.throws(() => artBlocksUrl(1, 'invalid', '3'));
+});
+test('alternate gateways carry the file, query and fragment, or stay off', () => {
+  const opts = { ipfsAlternates: ['https://example.com/ipfs/'] };
+  const key = cid + seed;
+  assert.deepEqual(sourceCandidates('ipfs://ipfs/' + key, opts), [
+    'https://ipfs.io/ipfs/' + key,
+    'https://example.com/ipfs/' + key,
+  ]);
+  const signed = 'https://ipfs.io/ipfs/' + cid + '?X-Amz-Signature=test';
+  assert.deepEqual(sourceCandidates(signed, opts), [signed]);
+  assert.deepEqual(sourceCandidates('https://example.net/ipfs/' + key, opts), [
+    'https://example.net/ipfs/' + key,
+  ]);
+  assert.deepEqual(sourceCandidates('javascript:alert(1)'), []);
+  assert.deepEqual(sourceCandidates('//outside.example/x'), []);
+  assert.deepEqual(sourceCandidates('https://name:secret@example.com'), []);
+  assert.deepEqual(sourceCandidates('/local/token?seed=9', opts, true, true), ['/local/token?seed=9']);
+});
+test('the iframe is opaque, and SSR keeps the URL exact', () => {
+  const props = {
+    media: {
+      type: 'generative',
+      uri: 'https://example.org' + seed,
+      sandbox: { allowSameOrigin: true },
+      poster: 'https://thumbnail.invalid',
+    },
+  };
+  const html = renderToStaticMarkup(React.createElement(OnChainArtworkViewer, props));
+  assert.match(html, /sandbox="allow-scripts allow-pointer-lock"/);
+  assert.doesNotMatch(html, /_cb=|thumbnail.invalid|allow-same-origin/);
+  assert.match(html, /fxhash=ab\+cd%2F&amp;x=3&amp;x=4#seed/);
+});
+test('content evidence beats labels and unsupported items require a decision', () => {
+  assert.equal(
+    resolveContentKind({ prefix: new TextEncoder().encode('<!doctype html>'), contentType: 'video/mp4' }),
+    'html',
+  );
+  assert.throws(() => readPlaylist({ source: 'https://example.org/unknown' }));
+  const item = {
+    type: 'generative',
+    source: 'https://example.org/generator' + seed,
+    provenance: { contract: { chain: 'evm', address: '0x123', tokenId: '9007199254740993' } },
+  };
+  const [track] = readPlaylist({ dpVersion: '1.1.0', items: [item] });
+  assert.equal(track.identity.tokenId, item.provenance.contract.tokenId);
+  assert.equal(track.source, item.source);
+});

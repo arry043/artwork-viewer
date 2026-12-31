@@ -1,0 +1,10 @@
+# Contributing a playback case
+
+Describe the intended work, the first observable failure, browser version, OS, physical device or emulation, GPU, pixel ratio, viewport, cold start, queue order and timing. Include the expected result and the limits of your evidence. Keep private reports, signed links, tokens, collection exports and third-party media out of the repository.
+
+1. Minimize to an original offline example in `lab/demo.mjs` or `test/`. For a gateway bug, use a synthetic identifier, directory, repeated query keys and fragment. Include a negative control.
+2. Run `npm ci`, `npx playwright install chromium` and `npm test`. Confirm the case fails before the fix. For UI changes try desktop, touch, fullscreen, restart, Next, Previous and audio gestures. Record whether any dependence on a real device remains.
+3. Put edition identity and URL handling in pure functions, lifecycle in the player, measurements in the lab and platform decisions in adapters. Keep the opaque frame boundary. No telemetry or automatic public uploads. Run `npm audit` and `npm pack --dry-run` before proposing a release.
+4. Send the smallest change with test evidence and documentation. Explain any new network origin, permission or dependency. Use a private channel with maintainers for sensitive security reports.
+
+Contributions must be yours to share under the ISC license.

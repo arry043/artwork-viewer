@@ -1,0 +1,4 @@
+interface:
+  display_name: "Inspect Digital Art"
+  short_description: "Verify original artwork playback and diagnose failures"
+  default_prompt: "Use $inspect-digital-art to test this edition in a browser and report what actually rendered."
